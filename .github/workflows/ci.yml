@@ -19,7 +19,7 @@ jobs:
           python-version: "3.11"
           cache: pip
       - run: pip install ruff==0.15.22
-      - run: ruff check app.py tests/
+      - run: ruff check app.py persistent_dataset.py tests/
 
   test:
     runs-on: ubuntu-latest
@@ -37,7 +37,7 @@ jobs:
       - name: Unit tests with coverage gate
         run: |
           pytest tests/unit \
-            --cov=app --cov-report=term-missing --cov-report=xml \
+            --cov=app --cov=persistent_dataset --cov-report=term-missing --cov-report=xml \
             --cov-fail-under=90 --junitxml=pytest-report.xml
       - name: Upload coverage
         if: always()

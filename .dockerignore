@@ -1,0 +1,2 @@
+# Data of the writable datasets belong into a volume, not into the image
+persistent-data/

@@ -235,8 +235,10 @@ async def _parameters(request: Request, operation: str) -> dict:
 
 
 def _failed(operation, problem):
-    status_code = 500 if isinstance(problem, OSError) else 400
-    return JSONResponse({"message": f"{operation} failed: {problem or type(problem).__name__}"}, status_code)
+    """The author of a query needs to know what is wrong with it. What is wrong with the disk goes to the log only."""
+    if isinstance(problem, OSError):
+        return JSONResponse({"message": f"{operation} failed: see the log of the service"}, status_code=500)
+    return JSONResponse({"message": f"{operation} failed: {problem or type(problem).__name__}"}, status_code=400)
 
 
 def _in_use(app, path):

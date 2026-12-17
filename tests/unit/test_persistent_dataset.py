@@ -149,7 +149,7 @@ def test_a_full_disk_changes_nothing(start, tmp_path, monkeypatch):
         broken.setattr(persistent_dataset.os, "fsync", full)
         response = update(client, f"DELETE DATA {{ GRAPH {G} {{ <urn:s> <urn:p> 1 }} }} ; INSERT DATA {{ GRAPH {H} {{ <urn:s> <urn:p> 2 }} }}")
     assert response.status_code == 500
-    assert "No space left" in response.json()["message"]
+    assert "No space left" not in response.text                 # internal, for the log only
     assert everything(client) == before
     assert files(tmp_path) == on_disk
     assert everything(start()) == before

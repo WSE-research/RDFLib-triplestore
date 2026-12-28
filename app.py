@@ -4,7 +4,7 @@ import io
 import chardet
 import codecs
 import json
-from decouple import config
+from decouple import config, Csv
 
 from fastapi import FastAPI
 from fastapi.responses import RedirectResponse
@@ -14,6 +14,8 @@ from rdflib_endpoint import SparqlRouter
 from SPARQLWrapper import SPARQLWrapper, JSON
 import starlette.status as status
 import uvicorn
+
+import persistent_dataset
 
 # constants
 DATA_DIR = 'data'
@@ -37,6 +39,10 @@ PORT = config('INTERNAL_PORT', default=PORT, cast=int) # alternative name
 EXTERNAL_PORT = config('EXTERNAL_PORT', default=PORT, cast=int) 
 # the server on which the SPARQL endpoint is accessible from outside (it might be different from the internal server, e.g., when using Docker)
 EXTERNAL_SERVER = config('EXTERNAL_SERVER', default="http://127.0.0.1", cast=lambda v: v.strip('/')) 
+
+# writable datasets that are kept on disk: their names, separated by commas, and the folder for their data
+PERSISTENT_DATASETS = config('PERSISTENT_DATASETS', default='', cast=Csv())
+PERSISTENT_DIR = config('PERSISTENT_DIR', default='persistent-data')
 
 BASE_EXTERNAL_ENDPOINT = f'{EXTERNAL_SERVER}:{EXTERNAL_PORT}/'
 BASE_INTERNAL_ENDPOINT = f'http://127.0.0.1:{PORT}/'
@@ -135,7 +141,8 @@ def healthcheck():
     health_status = {}
     
     for graph_name in data_catalog:
-        if data_catalog[graph_name][GRAPH].query("SELECT * WHERE {?s ?p ?o} LIMIT 1"):
+        data_size = len(data_catalog[graph_name][GRAPH])
+        if data_size > 0:
             data_status = OK_MESSAGE
         else:
             data_status = NOT_OK_MESSAGE
@@ -154,7 +161,6 @@ def healthcheck():
             logging.error(f"Access check of {graph_name} via {data_catalog[graph_name][INTERNAL_ENDPOINT]} failed:" + str(e))
             extern_status = NOT_OK_MESSAGE
         
-        data_size = len(data_catalog[graph_name][GRAPH])
         meta = data_catalog[graph_name][META_DATA] if META_DATA in data_catalog[graph_name] else {}
     
         health_status[graph_name] = {
@@ -170,6 +176,16 @@ def healthcheck():
         }
 
     return health_status
+
+# add the writable datasets
+for name in PERSISTENT_DATASETS:
+    data_catalog[name] = {
+        GRAPH: persistent_dataset.mount(app, name, path.join(PERSISTENT_DIR, name), BASE_EXTERNAL_ENDPOINT + name),
+        META_DATA: {"title": name, "description": persistent_dataset.DESCRIPTION},
+        EXTERNAL_ENDPOINT: BASE_EXTERNAL_ENDPOINT + name,
+        INTERNAL_ENDPOINT: BASE_INTERNAL_ENDPOINT + name,
+    }
+    logging.info('Persistent dataset added to SPARQL endpoint as ' + data_catalog[name][EXTERNAL_ENDPOINT])
 
 if __name__ == "__main__":
     uvicorn.run(app, host="0.0.0.0", port=PORT)

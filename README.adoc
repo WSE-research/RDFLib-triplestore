@@ -26,6 +26,52 @@ toc::[]
 All RDF data in subfolders of {github-repository}/data/ will be loaded into the triplestore automatically when the service is started.
 See {github-repository}/data/README.adoc[README] for more information.
 
+=== Writable datasets that are kept on disk
+
+The datasets in `data/` are read-only. If your application has to write, name one or more persistent datasets with the variable `PERSISTENT_DATASETS` (separated by commas). Without this variable, nothing changes.
+
+[source,shell]
+----
+mkdir persistent-data
+PERSISTENT_DATASETS=notes PORT=10000 python app.py
+----
+
+[cols="1,3"]
+|===
+|Address |Purpose
+
+|`/notes`
+|the query page in the browser; for programs the same as `/notes/query`
+
+|`/notes/query`
+|SPARQL 1.1 queries
+
+|`/notes/update`
+|SPARQL 1.1 updates
+|===
+
+[source,shell]
+----
+curl http://127.0.0.1:10000/notes/update --data-urlencode 'update=INSERT DATA { GRAPH <urn:g> { <urn:s> <urn:p> "o" } }'
+curl http://127.0.0.1:10000/notes/query --data-urlencode 'query=SELECT * WHERE { GRAPH ?g { ?s ?p ?o } }'
+----
+
+* An update is confirmed (status 204) after the changed graphs are on disk. They are stored as N-Quads, one file per named graph, in `persistent-data/notes/`, and are read again at the next start. Another folder can be set with `PERSISTENT_DIR`; it has to exist.
+* An update that fails changes nothing. One exception: if storing an update of several graphs is interrupted, for example by a power failure, some of these graphs may be stored and others not. A single graph is never stored half.
+* `LOAD` is not supported. `FROM` and `FROM NAMED` select graphs of the dataset and never download anything.
+* Run only one service per folder.
+* The data are also held in main memory, and RDFLib evaluates the queries in Python. This is meant for small datasets.
+
+WARNING: There is no login. Everybody who can reach the port can change and delete the data. Publish the port on `127.0.0.1` only, or put access control in front of it. Requests from the pages of other websites are refused.
+
+With Docker, mount a volume for the data:
+
+[source,shell]
+----
+docker volume create notes-data
+docker run -d --restart unless-stopped -p 127.0.0.1:30000:20000 --env PERSISTENT_DATASETS=notes -v notes-data:/app/persistent-data --env EXTERNAL_SERVER=http://127.0.0.1 --env EXTERNAL_PORT=30000 rdflib-triplestore:latest
+----
+
 == Build and Run
 
 === Python
@@ -58,11 +104,11 @@ While using the configuration as shown above, information about the datasets and
 docker build -t rdflib-triplestore:latest .
 ----
 
-==== Push Docker Image from Docker Hub
+There is no published image on Docker Hub. You can build the image without cloning the repository:
 
-[source,shell]
+[source,shell,subs="attributes"]
 ----
-docker pull wseresearch/rdflib-triplestore:latest
+docker build -t rdflib-triplestore:latest {github-repository}.git
 ----
 
 ==== Run Docker Image
